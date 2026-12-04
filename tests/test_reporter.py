@@ -1,59 +1,38 @@
-from citecheck.matcher import MatchResult
-from citecheck.models import Citation, Paper, Reference
-from citecheck.reporter import ReportGenerator
-from citecheck.verifier import QueryResult
+import pytest
+
+from cite_audit.reporter import EvidenceAssessment, render_report
+from cite_audit.verifier import CitationVerifier
+from cite_audit.workflow import evidence_inputs, inspect_paper
 
 
-def test_report_generator_includes_sections_and_uncited_reference():
-    paper = Paper(
-        title="Demo Paper",
-        source_type="latex",
-        references=[
-            Reference(index=1, bib_key="a", title="Ref A", issues=["Missing year"]),
-            Reference(index=2, bib_key="b", title="Ref B"),
-        ],
-        citations=[Citation(ref_indices=[1], raw_marker="[1]")],
+def test_evidence_uses_the_verified_abstract_for_each_occurrence(tmp_path):
+    (tmp_path / "main.tex").write_text(
+        r"Method A improves latency \cite{source}. Claim B needs more evidence \cite{source}.",
+        encoding="utf-8",
     )
-
-    report = ReportGenerator().generate(
-        paper=paper,
-        format_results=paper.references,
-        query_results=[
-            QueryResult(
-                ref_index=1,
-                found=True,
-                source="Crossref",
-                matched_title="Matched title",
-                matched_year="2020",
-                warnings=["Check venue"],
-            )
-        ],
-        thematic_results=[MatchResult(ref_index=1, score=0.9, reason="Relevant")],
-        semantic_results=[MatchResult(ref_index=1, score=0.8, reason="Consistent")],
+    (tmp_path / "refs.bib").write_text(
+        '@article{source, title={Benchmark Report}, author={Lee, Jane}, year=2024, doi={10.1000/source}}',
+        encoding="utf-8",
     )
+    verifier = CitationVerifier(lambda _: {"message": {
+        "DOI": "10.1000/source", "title": ["Benchmark Report"],
+        "author": [{"family": "Lee", "given": "Jane"}],
+        "published": {"date-parts": [[2024]]}, "abstract": "Method A reduces measured latency.",
+    }})
+    review = inspect_paper(tmp_path, verifier=verifier)
+    targets = evidence_inputs(review)
+    assert len(targets) == 2
+    assert targets[0]["citation"] != targets[1]["citation"]
+    assert all(target["abstract"] == "Method A reduces measured latency." for target in targets)
+    assert "author=" not in targets[0]["abstract"]
+    report = render_report(review, [
+        EvidenceAssessment(1, 1, "Method A reduces latency", "relevant", "supports", "abstract",
+                           "Abstract", targets[0]["abstract_source"]),
+        EvidenceAssessment(2, 1, "Claim B", "relevant", "insufficient evidence", "abstract",
+                           "Abstract", targets[1]["abstract_source"]),
+    ])
+    assert "Method A reduces latency" in report
+    assert "insufficient evidence" in report
 
-    assert "# Citation Check Report" in report
-    assert "## 1. Format Check Details" in report
-    assert "## 2. Queryability Verification" in report
-    assert "## 3. Thematic Relevance" in report
-    assert "## 4. Semantic Accuracy" in report
-    assert "## 5. Uncited References" in report
-    assert "Check venue" in report
-    assert "**[2]** `b`" in report
-
-
-def test_report_generator_handles_empty_optional_results():
-    paper = Paper(source_type="pdf", references=[Reference(index=1, bib_key="x")], citations=[])
-
-    report = ReportGenerator().generate(
-        paper=paper,
-        format_results=paper.references,
-        query_results=[],
-        thematic_results=[],
-        semantic_results=[],
-    )
-
-    assert "All references pass basic format checks" in report
-    assert "## 2. Queryability Verification" not in report
-    assert "## 3. Thematic Relevance" not in report
-    assert "## 4. Semantic Accuracy" not in report
+    with pytest.raises(ValueError, match="requires source text"):
+        render_report(review, [EvidenceAssessment(1, 1, "Claim", "relevant", "supports")])

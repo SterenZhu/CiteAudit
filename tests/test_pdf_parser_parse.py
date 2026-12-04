@@ -2,7 +2,7 @@ import sys
 import types
 from pathlib import Path
 
-from citecheck.pdf_parser import PDFParser
+from cite_audit.pdf_parser import PDFParser
 
 
 class _FakePage:

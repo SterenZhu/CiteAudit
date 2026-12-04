@@ -1,13 +1,13 @@
 {
-  "name": "citecheck",
-  "description": "Verify academic paper citations: extract references from LaTeX/PDF, check formatting, verify existence via Crossref/Semantic Scholar, and score thematic/semantic relevance.",
-  "version": "0.1.0",
+  "name": "cite-audit",
+  "description": "Audit citations in LaTeX, PDF, and BibTeX with DOI and metadata verification, evidence checks, and approved bibliography repairs.",
+  "version": "0.2.0",
   "author": {
-    "name": "CiteCheck Team",
-    "email": "citecheck@example.com"
+    "name": "SterenZhu",
+    "url": "https://github.com/SterenZhu"
   },
-  "homepage": "https://github.com/color4-alt/CiteCheck",
-  "repository": "https://github.com/color4-alt/CiteCheck",
+  "homepage": "https://github.com/SterenZhu/CiteAudit",
+  "repository": "https://github.com/SterenZhu/CiteAudit",
   "license": "MIT",
   "keywords": [
     "citations",

@@ -1,8 +1,8 @@
 """Tests for PDF parser citation extraction."""
 
 import pytest
-from citecheck.pdf_parser import PDFParser
-from citecheck.models import Citation, Paper, Reference
+from cite_audit.pdf_parser import PDFParser
+from cite_audit.models import Citation, Paper, Reference
 
 
 class TestNumberedCitations:

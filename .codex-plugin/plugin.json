@@ -1,14 +1,13 @@
 {
-  "name": "citecheck",
-  "version": "0.1.0",
-  "description": "Verify academic paper citations: extract references from LaTeX/PDF, check formatting, verify existence via Crossref/Semantic Scholar, and score thematic/semantic relevance.",
+  "name": "cite-audit",
+  "version": "0.2.0",
+  "description": "Audit citations in LaTeX, PDF, and BibTeX with DOI and metadata verification, evidence checks, and approved bibliography repairs.",
   "author": {
-    "name": "CiteCheck Team",
-    "email": "citecheck@example.com",
-    "url": "https://github.com/color4-alt"
+    "name": "SterenZhu",
+    "url": "https://github.com/SterenZhu"
   },
-  "homepage": "https://github.com/color4-alt/CiteCheck",
-  "repository": "https://github.com/color4-alt/CiteCheck",
+  "homepage": "https://github.com/SterenZhu/CiteAudit",
+  "repository": "https://github.com/SterenZhu/CiteAudit",
   "license": "MIT",
   "keywords": [
     "citations",
@@ -22,9 +21,9 @@
   ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "CiteCheck",
-    "shortDescription": "Academic citation verification for LaTeX and PDF papers",
-    "longDescription": "Use CiteCheck to verify citations in academic papers. It extracts references from LaTeX source files (preferred) or PDF, checks BibTeX formatting, verifies paper existence via Crossref and Semantic Scholar APIs, and evaluates thematic/semantic relevance.",
+    "displayName": "CiteAudit",
+    "shortDescription": "Academic citation checks for LaTeX, PDF, and BibTeX",
+    "longDescription": "Audit citations in LaTeX, PDF, and BibTeX with DOI and metadata verification, evidence checks, and approved bibliography repairs.",
     "category": "Research",
     "capabilities": [
       "Read",

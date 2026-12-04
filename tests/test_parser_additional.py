@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from citecheck.parser import PaperParser
+from cite_audit.parser import PaperParser
 
 
 def test_parse_latex_dir_resolves_inputs_and_bib_keys(tmp_path: Path):
@@ -50,13 +50,13 @@ def test_parse_latex_dir_uses_thebibliography_when_no_bib(tmp_path: Path):
 
     (project / "main.tex").write_text(
         r"""
-\\begin{document}
-Text \\cite{key1} and \\cite{key2}.
-\\begin{thebibliography}{9}
-\\bibitem{key1} Author One. Title One. 2020.
-\\bibitem{key2} Author Two. Title Two. 2021.
-\\end{thebibliography}
-\\end{document}
+\begin{document}
+Text \cite{key1} and \cite{key2}.
+\begin{thebibliography}{9}
+\bibitem{key1} Author One. Title One. 2020.
+\bibitem{key2} Author Two. Title Two. 2021.
+\end{thebibliography}
+\end{document}
 """,
         encoding="utf-8",
     )

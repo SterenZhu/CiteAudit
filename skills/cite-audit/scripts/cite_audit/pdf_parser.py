@@ -1,10 +1,12 @@
 """PDF paper parser using PyMuPDF (fitz) as fallback."""
 
 import re
+from bisect import bisect_right
 from pathlib import Path
 from typing import List
 
-from citecheck.models import Citation, Paper, Reference
+from .models import Citation, Paper, Reference
+from .verifier import author_parts, normalize_text
 
 
 class PDFParser:
@@ -20,10 +22,14 @@ class PDFParser:
             )
 
         doc = fitz.open(str(path))
-        full_text = ""
-        for page in doc:
-            full_text += page.get_text()
-        doc.close()
+        try:
+            pages = [page.get_text() for page in doc]
+        finally:
+            doc.close()
+        full_text = "\n".join(pages)
+        boundaries = [0]
+        for page in pages:
+            boundaries.append(boundaries[-1] + len(page) + 1)
 
         paper = Paper(source_type="pdf")
         paper.body_text = full_text
@@ -34,12 +40,17 @@ class PDFParser:
             body = full_text[:ref_start]
             ref_section = full_text[ref_start:]
             paper.references = self._extract_numbered_references(ref_section)
-            paper.citations = self._extract_citations(body)
+            paper.citations = self._extract_citations(body, boundaries=boundaries)
+            for citation in paper.citations:
+                citation.source = path.name
+            for ref in paper.references:
+                ref.source = path.name
             # Resolve author-year citations to reference indices
             self._resolve_author_year_citations(paper)
+            if not paper.references:
+                paper.issues.append("Reference section found, but entries could not be separated")
         else:
-            paper.references = []
-            paper.citations = []
+            paper.issues.append("No reference section was extracted from the PDF")
 
         return paper
 
@@ -105,11 +116,31 @@ class PDFParser:
             idx = int(match.group(1))
             raw = " ".join(match.group(2).split())
             refs.append(self._parse_reference_text(idx, raw))
-        return refs
+        if refs:
+            return refs
+
+        # In author-year bibliographies, authors generally precede a parenthesized year.
+        entries = []
+        for line in ref_section.splitlines()[1:]:
+            if re.match(r"^\s*[^\W\d_][^\n]{0,140}?\s+\((?:19|20)\d{2}[a-z]?\)", line):
+                entries.append([line])
+            elif entries and line.strip():
+                entries[-1].append(line)
+        return [
+            self._parse_reference_text(index, " ".join(" ".join(entry).split()))
+            for index, entry in enumerate(entries, 1)
+        ]
 
     def _parse_reference_text(self, index: int, text: str) -> Reference:
         """Parse a single reference text into structured fields."""
         ref = Reference(index=index, raw_text=text)
+        doi = re.search(r'(?:https?://(?:dx\.)?doi\.org/|doi:\s*|(?=10\.))'
+                        r'(10\.\d{4,9}/[^\s"<>]+)', text, re.IGNORECASE)
+        if doi:
+            value = doi[1].rstrip(".,;")
+            if value.endswith(")") and value.count(")") > value.count("("):
+                value = value[:-1]
+            ref.doi = value
 
         # Try to extract year (4-digit number 19xx or 20xx)
         # Strategy 1: prefer year at the end of the citation (after comma/period)
@@ -135,14 +166,22 @@ class PDFParser:
             # Title is usually before venue/year pattern
             for i in range(1, len(parts)):
                 if ref.year and ref.year in parts[i]:
+                    ref.authors = parts[0]
                     ref.title = ". ".join(parts[1:i]).strip(". ")
                     ref.venue = ". ".join(parts[i:]).strip(". ")
                     break
             if not ref.title:
+                ref.authors = parts[0]
                 ref.title = parts[1]
                 if len(parts) > 2:
                     ref.venue = ". ".join(parts[2:]).strip(". ")
 
+        dated_author = re.match(r"^(.+?)\s*\(((?:19|20)\d{2})[a-z]?\)\.\s*(.+)$", text)
+        if dated_author:
+            ref.authors, ref.year, citation = dated_author.groups()
+            title, separator, venue = citation.partition(". ")
+            ref.title = title.rstrip(".")
+            ref.venue = venue if separator else ""
         ref.issues = self._check_pdf_ref_issues(ref)
         return ref
 
@@ -159,7 +198,7 @@ class PDFParser:
             issues.append("Missing venue")
         return issues
 
-    def _extract_citations(self, body: str) -> List[Citation]:
+    def _extract_citations(self, body: str, boundaries=None) -> List[Citation]:
         """Extract all citation markers from body text.
 
         Supported formats:
@@ -178,7 +217,7 @@ class PDFParser:
             if not nums:
                 continue
             key = ("numbered", tuple(nums))
-            if key in seen:
+            if key in seen and boundaries is None:
                 continue
             seen.add(key)
 
@@ -190,6 +229,8 @@ class PDFParser:
             citations.append(Citation(
                 ref_indices=nums,
                 raw_marker=match.group(0),
+                page=bisect_right(boundaries, match.start()) if boundaries else 0,
+                key_span=match.span(),
                 context_before=ctx[:mid],
                 context_after=ctx[mid + len(match.group(0)):],
             ))
@@ -205,7 +246,7 @@ class PDFParser:
             if not nums:
                 continue
             key = ("super", tuple(nums))
-            if key in seen:
+            if key in seen and boundaries is None:
                 continue
             seen.add(key)
 
@@ -217,6 +258,8 @@ class PDFParser:
             citations.append(Citation(
                 ref_indices=nums,
                 raw_marker=match.group(0),
+                page=bisect_right(boundaries, match.start()) if boundaries else 0,
+                key_span=match.span(),
                 context_before=ctx[:mid],
                 context_after=ctx[mid + len(match.group(0)):],
             ))
@@ -236,7 +279,7 @@ class PDFParser:
             author = match.group(1).strip()
             year = match.group(2)
             key = ("paren", author, year)
-            if key in seen:
+            if key in seen and boundaries is None:
                 continue
             seen.add(key)
 
@@ -248,6 +291,8 @@ class PDFParser:
             citations.append(Citation(
                 ref_indices=[],
                 raw_marker=match.group(0),
+                page=bisect_right(boundaries, match.start()) if boundaries else 0,
+                key_span=match.span(),
                 context_before=ctx[:mid],
                 context_after=ctx[mid + len(match.group(0)):],
                 bib_keys=[f"{author}|{year}"],
@@ -267,7 +312,7 @@ class PDFParser:
             author = match.group(1).strip()
             year = match.group(2)
             key = ("narrative", author, year)
-            if key in seen:
+            if key in seen and boundaries is None:
                 continue
             seen.add(key)
 
@@ -279,12 +324,14 @@ class PDFParser:
             citations.append(Citation(
                 ref_indices=[],
                 raw_marker=match.group(0),
+                page=bisect_right(boundaries, match.start()) if boundaries else 0,
+                key_span=match.span(),
                 context_before=ctx[:mid],
                 context_after=ctx[mid + len(match.group(0)):],
                 bib_keys=[f"{author}|{year}"],
             ))
 
-        return citations
+        return sorted(citations, key=lambda cite: cite.key_span)
 
     @staticmethod
     def _parse_number_range(raw: str) -> List[int]:
@@ -329,43 +376,26 @@ class PDFParser:
         if not paper.references or not paper.citations:
             return
 
-        # Build lookup: (author_last_name, year) -> index
         ref_lookup = {}
         for ref in paper.references:
-            if ref.authors and ref.year:
-                # Extract last name of first author
-                first_author = ref.authors.split(",")[0].strip()
-                # Strip common suffixes like "et al.", "and others", "and colleagues"
-                first_author = re.sub(
-                    r"\s+(?:et\s+al\.?|and\s+others?|and\s+colleagues?)\s*$",
-                    "", first_author, flags=re.I,
-                )
-                last_name = first_author.split()[-1] if first_author else ""
-                if last_name:
-                    ref_lookup[(last_name.lower(), ref.year)] = ref.index
+            names = author_parts(ref.authors)
+            if names and ref.year:
+                first = names[0]
+                family = first.split(",", 1)[0] if "," in first else first.rsplit(" ", 1)[-1]
+                key = (normalize_text(family), ref.year)
+                ref_lookup.setdefault(key, []).append(ref.index)
 
         for cite in paper.citations:
             if cite.ref_indices:
-                continue  # Already resolved (numbered or superscript citation)
-            if not cite.bib_keys:
                 continue
-
             for key in cite.bib_keys:
                 if "|" not in key:
                     continue
-                author_part, year = key.split("|", 1)
-                # Strip "et al.", "and others" etc. before matching
-                author_part = re.sub(
-                    r"\s+(?:et\s+al\.?|and\s+others?|and\s+colleagues?)\s*$",
-                    "", author_part, flags=re.I,
-                )
-                # Try to match by last name
-                author_last = author_part.split()[-1].lower() if author_part else ""
-                if (author_last, year) in ref_lookup:
-                    cite.ref_indices.append(ref_lookup[(author_last, year)])
-                    break
-                # Fallback: try partial match
-                for (ref_last, ref_year), idx in ref_lookup.items():
-                    if ref_year == year and (ref_last in author_last or author_last in ref_last):
-                        cite.ref_indices.append(idx)
-                        break
+                authors, year = key.split("|", 1)
+                first = re.split(r"\s+(?:et\s+al\.?|and\b|&)", authors, maxsplit=1, flags=re.I)[0]
+                names = normalize_text(first).split()
+                if not names:
+                    continue
+                matches = ref_lookup.get((names[-1], year), [])
+                if len(matches) == 1:
+                    cite.ref_indices.append(matches[0])

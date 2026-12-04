@@ -1,8 +1,8 @@
 """Tests for citation checker parsers."""
 
 import pytest
-from citecheck.bibtex_parser import BibTeXParser
-from citecheck.parser import PaperParser
+from cite_audit.bibtex_parser import BibTeXParser
+from cite_audit.parser import PaperParser
 
 
 SAMPLE_BIB = """\
@@ -128,8 +128,8 @@ def test_paper_parser_detects_tex_vs_pdf():
 
 def test_latex_citation_key_resolution():
     r"""Ensure \cite{key} maps to correct reference indices."""
-    from citecheck.models import Citation, Reference
-    from citecheck.parser import PaperParser
+    from cite_audit.models import Citation, Reference
+    from cite_audit.parser import PaperParser
 
     parser = PaperParser()
     # Simulate a simple tex body with citations

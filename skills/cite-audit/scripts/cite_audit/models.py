@@ -1,12 +1,11 @@
-"""Data models for papers, references, and citations."""
+"""Shared data for extraction, verification, and repair."""
 
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
 
 @dataclass
 class Reference:
-    """A single bibliographic reference."""
     index: int
     bib_key: Optional[str] = None
     raw_text: str = ""
@@ -21,25 +20,36 @@ class Reference:
     pages: Optional[str] = None
     url: Optional[str] = None
     issues: List[str] = field(default_factory=list)
+    article_number: Optional[str] = None
+    source: str = ""
+    span: Tuple[int, int] = (0, 0)
+    fields: Dict[str, str] = field(default_factory=dict)
+    expressions: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
 class Citation:
-    """An in-text citation with its context."""
     ref_indices: List[int]
     context_before: str = ""
     context_after: str = ""
     raw_marker: str = ""
     bib_keys: List[str] = field(default_factory=list)
+    source: str = ""
+    line: int = 0
+    key_span: Tuple[int, int] = (0, 0)
+    nocite: bool = False
+    page: int = 0
 
 
 @dataclass
 class Paper:
-    """Parsed paper content."""
     title: str = ""
     abstract: str = ""
     keywords: str = ""
     references: List[Reference] = field(default_factory=list)
     citations: List[Citation] = field(default_factory=list)
     body_text: str = ""
-    source_type: str = ""  # "latex" or "pdf"
+    source_type: str = ""
+    sources: Dict[str, str] = field(default_factory=dict)
+    bibliography: List[str] = field(default_factory=list)
+    issues: List[str] = field(default_factory=list)
